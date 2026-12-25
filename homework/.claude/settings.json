@@ -14,5 +14,10 @@
       "PowerShell(git -C * push)",
       "PowerShell(git -C * push *)"
     ]
-  }
+  },
+  "hooks": {
+  "PreToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/factory/hooks/action-log.mjs", "--others"] }] }],
+  "PostToolUse": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/factory/hooks/action-log.mjs", "--others"] }] }],
+  "PostToolUseFailure": [{ "hooks": [{ "type": "command", "command": "node", "args": ["${CLAUDE_PROJECT_DIR}/factory/hooks/action-log.mjs", "--others"] }] }]
+}
 }

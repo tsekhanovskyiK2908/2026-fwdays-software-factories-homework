@@ -25,7 +25,8 @@ The workspace is `homework/`. Do not read or modify anything outside it, includi
 
 | Path | Contents |
 | --- | --- |
-| `factory/` | Factory rules (`AGENTS.md`, `rules/`), stories, decisions, reviews, handoff files, logs, gate script |
+| `factory/` | Factory rules (`AGENTS.md`, `rules/`), FE-checker's definition (`roles/`), hooks, stories, decisions, reviews, handoff files, logs |
+| `.claude/` | Claude settings and the Claude role definitions (`agents/`) |
 | `alerts-statistic/` | The Angular application |
 
 `homework/.claude/settings.json` enforces part of this for Claude:
@@ -34,7 +35,7 @@ The workspace is `homework/`. Do not read or modify anything outside it, includi
 - `git push` and bypass-permissions mode are blocked.
 - Shell commands are **not** fully confined, because Claude Code's sandbox does not run on native Windows. Auto mode judges them case by case, so following the boundary in shell commands is each agent's responsibility.
 
-These settings do not apply to Codex. Start FE-checker with `--sandbox read-only`, and save its final message with `--output-last-message`.
+These settings do not apply to Codex. FE-checker runs with `--sandbox read-only`; see [roles/fe-checker.md](roles/fe-checker.md).
 
 Paths below are relative to `factory/` unless they start with `alerts-statistic/`. Create folders when they are first needed.
 
@@ -54,20 +55,15 @@ Ask the human before every npm installation, and wait for a yes. This covers `np
 
 State the package and version, why it is needed, and whether it is a runtime or development dependency. An approval covers only the packages named in the request.
 
-## Data source
+A hook stops the Claude roles from installing packages. They report the request, the main chat asks the human, and after a yes the main chat runs exactly the approved command. To run a tool that is already installed, use an npm script or `npx --no <tool>`.
 
-`GET https://kyiv.digital/open-api/air-alert/history`
+## Data sources
 
-Checked on 2026-12-25:
+The human provides the contract of each data source: the request, the response format and the meaning of the fields. The PO-agent does not call the APIs of data sources. If it was given no contract, or the contract does not cover something a story needs, it asks the human. Other agents and the main chat do not fill the gap for it.
 
-- It returns XML by default. Send `Accept: application/json` to get JSON.
-- The shape is `{ "items": [{ "state": 0 | 1, "causes": string[], "created_at": "YYYY-MM-DD HH:mm:ss" }] }`, newest first. `state` 1 appears to be the start of an alert and 0 the end.
-- `causes` is often empty. Values seen: `drone`, `missile`, `ballistic`.
-- States do not always alternate: 53 of 6,183 records repeat the state of their neighbour. The requirements will define how to handle this.
-- `created_at` carries no time zone marker. It is Kyiv time (`Europe/Kyiv`, with daylight saving).
-- The response has no CORS header and reports `x-ratelimit-limit: 5` (time window unknown).
+The Architect-agent and FE-maker may explore the APIs with read-only requests, for example to check a format or save a fixture. Keep requests few, because sources can limit them. What they find is a technical fact, not a requirement: if it conflicts with the contract or the story, they report it.
 
-The app therefore reaches the API through the Angular dev-server proxy, which works in local development only. Tests use saved fixtures and never call the live API.
+Tests use saved fixtures and never call a live API.
 
 ## Roles
 
@@ -75,12 +71,21 @@ The human runs the factory from Claude Desktop with `homework/` as the workspace
 
 | Role | Model / effort | Does | Must not |
 | --- | --- | --- | --- |
-| PO-agent | Opus 5.6 / High | Refines human intent, asks questions, writes and versions user stories | Write code |
+| PO-agent | Opus 5.6 / High | Refines human intent, asks questions, writes and versions user stories | Write code, call the APIs of data sources |
 | Architect-agent | Opus 5.6 / High | Sets architecture, plans, writes decision records, orchestrates implementation, writes review requests, commits approved changes | Mark its own work accepted, write or edit review answers, commit without a valid PASS, push |
 | FE-maker | Sonnet 5.6 / Medium | Writes the tests first, then implements the Angular app | Edit stories, acceptance criteria, reviews, the gate script or its results |
 | FE-checker | GPT Astra 6.3 / High | Reviews FE-maker's code and tests; its result is recorded in `reviews/` | Fix the code it reviews |
 | External reviewer | Set outside the factory | Answers each review request with PASS or FAIL and comments | Change the code or the request |
 | Human | n/a | Provides intent, approves stories, handles escalations, pushes | n/a |
+
+Definitions:
+
+- PO-agent, Architect-agent and FE-maker: `homework/.claude/agents/<role>.md`
+- FE-checker: [roles/fe-checker.md](roles/fe-checker.md)
+
+The main chat starts the PO-agent and the Architect-agent. The Architect-agent starts FE-maker and FE-checker. Subagents cannot talk to the human, so the main chat passes their questions and the human's answers on, word for word. It does not answer for the human or do a role's work itself. When starting a role, do not set a model or effort: that overrides the definition.
+
+Each Claude role can change files only in its own folders. A hook enforces this for file tools, but not for shell commands. Do not use the shell to get around it. See [decision 0003](decisions/0003-role-definitions.md).
 
 If a role's model is unavailable, stop and tell the human. Do not substitute another model.
 
@@ -133,7 +138,7 @@ Stryker makes small changes (mutants) to the code and checks whether the unit te
 
 Stories live in `stories/US-<number>.md`. Each has an ID, the story, requirements, and acceptance criteria that can be verified by a test or an exact observation.
 
-Version stories by the SHA-256 of their text. On any change, save the new text with its new hash alongside the previous versions. Never overwrite or delete an old version.
+Version stories by the SHA-256 of their text. On any change, save the new text as `stories/versions/US-<number>_<hash, first 12 characters>.md`. Never overwrite or delete an old version. The human approves a full hash, and the PO-agent records that approval in `decisions/`.
 
 ## Gates
 
@@ -148,6 +153,15 @@ An agent saying "done" does not change a story's status. A missing record or a c
 
 **The script does not exist yet.** Until it does, no change can be reported as accepted.
 
+## Hooks
+
+Hooks check and record what the Claude roles do. Details, limits and setup are in [rules/hooks.md](rules/hooks.md).
+
+- **Before a call:** the path guard, the command guard and the attempt limit can block it.
+- **Before and after a call:** the action log records it in `logs/actions/`.
+
+If a hook blocks a call, report it. Do not look for another way to do the same thing.
+
 ## Verification
 
 - Verify UI changes with screenshots in addition to tests. Save them with the review.
@@ -158,32 +172,34 @@ An agent saying "done" does not change a story's status. A missing record or a c
 | What | Where | Must include |
 | --- | --- | --- |
 | Every decision | `decisions/` | Date, context, decision, consequences, author |
-| Every failed run or test, except expected red runs | `logs/failures.md` | Date, story and hash, command, error, attempt number |
+| Every failed run or test, except expected red runs | `logs/failures.md` | Date, story and hash, command, error, attempt number. The attempt counter writes failed checks; the Architect-agent adds other failures |
 | Every review | `reviews/` | Date, scope, reviewer, model/effort, findings, resolution, change hash |
 | Every review request and answer | `handoff/requests/`, `handoff/answers/` | See [rules/review-handoff.md](rules/review-handoff.md) |
 | Every red run | `logs/tdd.md` | Criterion ID, test, test file hash, failure message |
 | Every mutation run | `logs/mutation.md` | Date, story and change hash, files, score, surviving mutants and what was done about them |
+| Every tool call by a Claude role | `logs/actions/` | Written by a hook, never by hand; see [rules/hooks.md](rules/hooks.md). Kept on this computer, not in git |
 | Tested code | `logs/traceability.md` | Method or class, its hash, test, hash of the change it implements |
 
 Update affected docs in the same change as the decision behind them. Never put secrets in records.
 
 ## Escalation
 
-After 5 failed attempts at the same task or test, stop and ask the human in the Claude Desktop chat. Give the task, what was tried and the last error. Every failed attempt counts, whichever agent made it. Only the human can reset the count.
+After 5 failed attempts at the same task or test, stop and ask the human in the Claude Desktop chat. Give the task, what was tried and the last error. Every failed attempt counts, whichever agent made it. A pass sets the count back to zero; once it reaches 5, only the human can reset it.
+
+Run checks only with `node factory/hooks/attempts.mjs run US-<number> <check>`, which counts the attempts. A hook stops the Architect-agent and FE-maker at the limit. What counts, and how the human's answer is recorded, is in [rules/escalation.md](rules/escalation.md).
 
 Also stop and ask the human when a review request gets no valid answer within 450 seconds. This does not count as a failed attempt. Do the same when FE-maker and the Architect-agent both disagree with a review comment.
-
-A hook must enforce the 5-attempt limit. **The hook does not exist yet**, so until it does, count attempts from `logs/failures.md`.
 
 ## Open items
 
 Harness, to build first:
 
 - Gate script, including writing the request and waiting for the answer
-- Escalation hook
+- `checks.json` with the real check commands, once the Angular project exists
 - Stryker setup that works with Angular's Vitest runner
-- Agent definitions for the roles, with their models and restrictions
+- A way to save screenshots of UI changes
+- Line endings: git converts them on this machine (`core.autocrlf` is `true`), which can change file hashes after a checkout. Settle this before the gate script relies on hashes.
 
 After the harness:
 
-- Product requirements, including which statistical questions to answer and how to treat repeated states
+- Product requirements, including which statistical questions to answer

@@ -119,4 +119,4 @@ Do not change the code while waiting. If an answer arrives after the escalation,
 5. If the same kind of problem could come back, propose a rule.
 6. Go back through the pre-review gate, FE-checker and the handoff gate, then send a new request with the next round number.
 
-Each `FAIL` counts as one failed attempt at the story and is logged in `logs/failures.md`.
+Each `FAIL` counts as one failed attempt at the story; see [escalation.md](escalation.md). The hook counts it from the answer file. The Architect-agent logs it in `logs/failures.md`.
