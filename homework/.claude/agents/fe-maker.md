@@ -61,7 +61,9 @@ node factory/hooks/attempts.mjs run US-001 unit-tests
 
 The checks are `eslint`, `typecheck`, `unit-tests` and `build`. For part of the unit tests, add options after `--`, such as `-- --include=src/app/example.spec.ts`. A hook blocks running the tools directly.
 
-Then run the static checks and all unit tests, and update `factory/logs/traceability.md`. Once mutation testing is set up, run it on the changed files and record it in `factory/logs/mutation.md`.
+Then run the static checks and all unit tests, and update `factory/logs/traceability.md`. It must name the change hash that `node factory/scripts/gate.mjs hash` shows, so update it last.
+
+For a UI change, take screenshots as described under "Verification" in `factory/AGENTS.md`, and look at them. For mutants that survived, add a test, or note in `factory/logs/mutation.md` why none is needed.
 
 The counter records failed checks in `factory/logs/failures.md`. Report any other failure, such as an app that does not start, so that the Architect-agent can record it. When the counter or a hook says that the limit is reached, stop at once and report the task, what you tried and the last error.
 

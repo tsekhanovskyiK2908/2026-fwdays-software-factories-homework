@@ -1,4 +1,4 @@
-// Run from homework/ with: node --test "factory/hooks/*.test.mjs"
+// Run from homework/ with: node --test "factory/**/*.test.mjs"
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -27,7 +27,11 @@ test('role-path-guard limits each role to its folders', () => {
     ['po-agent', 'factory/AGENTS.md', 2],
     ['architect-agent', 'factory/checks.json', 0],
     ['architect-agent', 'factory/logs/attempts/state.json', 2],
-    ['architect-agent', 'factory/handoff/requests/a.json', 0],
+    ['architect-agent', 'factory/reviews/US-001_resolution.md', 0],
+    ['architect-agent', 'factory/reviews/fe-checker/US-001_1_3f9a1c2b7d4e.md', 2],
+    ['architect-agent', 'factory/handoff/requests/a.json', 2],
+    ['architect-agent', 'factory/scripts/gate.mjs', 2],
+    ['architect-agent', 'factory/gates/a.json', 2],
     ['architect-agent', 'openspec/changes/x.md', 0],
     ['architect-agent', 'factory/handoff/answers/a.json', 2],
     ['architect-agent', 'factory/stories/a.md', 2],
@@ -46,7 +50,7 @@ test('command-guard blocks pushing and installing', () => {
     'npm ls && git push', 'git status; git push', 'X=1 git push', 'echo $(git push)', 'git commit -m "it\'s done"\ngit push',
     '# don\'t worry\ngit push', "cat <<'EOF'\nit's text\nEOF\ngit push", '& "C:\\Program Files\\Git\\cmd\\git.exe" push',
     'npm install', 'npm i left-pad', 'npm ci', 'npm --prefix app install x', 'cd app && npm update', 'npm.cmd install',
-    'npx cowsay hi', 'npx -y cowsay --no', 'npm exec cowsay', 'npx cowsay -- --no', 'npm create vite', 'pnpm add x', 'yarn', 'yarn add x', 'bun add x', 'ng add @angular/material', 'ng new app',
+    'npx cowsay hi', 'npx -y cowsay --no', 'npm exec cowsay', 'npx cowsay -- --no', 'npx --no cowsay --yes', 'npx --no --yes -- cowsay', 'npx --no cowsay -- x', 'npm exec --no cowsay', 'npm create vite', 'pnpm add x', 'yarn', 'yarn add x', 'bun add x', 'ng add @angular/material', 'ng new app',
   ];
   for (const command of blocked)
     assert.equal(run('command-guard.mjs', [], { tool_input: { command } }).status, 2, command);
@@ -54,7 +58,7 @@ test('command-guard blocks pushing and installing', () => {
 
 test('command-guard blocks uncounted checks and resetting the count', () => {
   const blocked = [
-    'npm test', 'npm t', 'npm --prefix alerts-statistic test', 'npm run build', 'npm run test:ci', 'yarn test', 'ng test', 'ng build', 'npx --no ng test', 'npx --no eslint .', 'npm exec --no -- eslint .', 'node_modules/.bin/vitest run', 'cd alerts-statistic && npx --no tsc --noEmit',
+    'npm test', 'npm t', 'npm --prefix alerts-statistic test', 'npm run build', 'npm run test:ci', 'yarn test', 'ng test', 'ng build', 'npx --no -- ng test', 'npx --no -- eslint .', 'npm exec --no -- eslint .', 'node_modules/.bin/vitest run', 'cd alerts-statistic && npx --no -- tsc --noEmit',
     'node factory/hooks/attempts.mjs reset --answer "go on"', 'node ./factory/hooks/attempts.mjs reset',
   ];
   for (const command of blocked)
@@ -63,15 +67,26 @@ test('command-guard blocks uncounted checks and resetting the count', () => {
 
 test('command-guard leaves other commands alone', () => {
   const allowed = [
-    'git status', 'git log --grep push', 'git stash push', 'git commit -m "explain git push; npm install"', 'echo "git push"',
-    "git commit -F - <<'EOF'\nDon't let agents\ngit push\nnpm install\nEOF", "git commit -m @'\nit's here\ngit push\n'@",
-    'npm start', 'npm --prefix install start', 'npm run install-fixtures', 'npm view x version', 'npm ls', 'npx --no ng serve', 'npx --no stryker run', 'ng serve', 'yarn --version', 'node a.mjs # git push',
+    'git status', 'git log --grep push', 'git stash push', 'git notes add -m "explain git push; npm install"', 'echo "git push"',
+    "git notes add -F - <<'EOF'\nDon't let agents\ngit push\nnpm install\nEOF", "git notes add -m @'\nit's here\ngit push\n'@",
+    'npm start', 'npm --prefix install start', 'npm run install-fixtures', 'npm view x version', 'npm ls', 'npx --no -- ng serve', 'npx --no -- stryker run', 'npm exec --no -- ng serve', 'ng serve', 'yarn --version', 'node a.mjs # git push',
     'node factory/hooks/attempts.mjs run US-001 unit-tests', 'node factory/hooks/attempts.mjs status', 'grep -rn eslint factory',
   ];
   for (const command of allowed) {
     const result = run('command-guard.mjs', [], { tool_input: { command } });
     assert.equal(result.status, 0, `${command}\n${result.stderr}`);
   }
+});
+
+test('command-guard keeps commits, FE-checker and the last gate steps in order', () => {
+  const status = (agent_type, command) => run('command-guard.mjs', [], { agent_type, tool_input: { command } }).status;
+  for (const command of ['git commit -m x', 'git -C . commit --amend', 'codex exec "review"', 'codex.cmd exec x'])
+    assert.equal(status('architect-agent', command), 2, command);
+  for (const step of ['review', 'handoff', 'wait', 'commit']) {
+    assert.equal(status('fe-maker', `node factory/scripts/gate.mjs ${step} US-001`), 2, step);
+    assert.equal(status('architect-agent', `node factory/scripts/gate.mjs ${step} US-001`), 0, step);
+  }
+  assert.equal(status('fe-maker', 'node factory/scripts/gate.mjs hash'), 0);
 });
 
 test('the guards block when their input is unusable', () => {

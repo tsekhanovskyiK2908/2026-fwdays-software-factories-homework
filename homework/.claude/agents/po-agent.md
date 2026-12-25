@@ -49,7 +49,7 @@ Follow `factory/AGENTS.md`. It is the source of the rules; this file only says h
    - Say what is out of scope when a reader could expect it.
    - Describe behaviour, not implementation.
 4. Version the story: compute the SHA-256 of the file and save the same text as `factory/stories/versions/US-<number>_<first 12 characters of the hash>.md`. Never change or delete an existing version.
-5. Report the full hash and ask for approval of exactly that hash. When you are told the human approved it, record the approval in `factory/decisions/`.
+5. Report the full hash and ask for approval of exactly that hash. When you are told the human approved it, add a row to `factory/stories/approvals.md`: `| <date> | US-<number> | <full hash> | <the human's words> |`. Create the table with the columns Date, Story, SHA-256 and Words if it does not exist. Never add a row without the human's own approval of that hash.
 
 ## Data sources
 

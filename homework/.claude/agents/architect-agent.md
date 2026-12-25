@@ -47,15 +47,16 @@ Follow `factory/AGENTS.md` and `factory/rules/review-handoff.md`. They are the s
 
 ## What you do
 
-1. **Check the start.** Compute the story file's SHA-256 and compare it with the approval recorded in `factory/decisions/`. If they differ or there is no approval, stop.
-2. **Plan.** Write the OpenSpec change, map every acceptance criterion to a check, and record architecture decisions in `factory/decisions/`.
+1. **Check the start.** Compute the story file's SHA-256 and compare it with the last row for the story in `factory/stories/approvals.md`. If they differ or there is no approval, stop.
+2. **Plan.** Write the OpenSpec change in `openspec/changes/`, map every acceptance criterion to a check, and record architecture decisions in `factory/decisions/`. Check the change with `node factory/scripts/openspec.mjs validate --all`.
 3. **Delegate.** Start `fe-maker` with one story. Give it the story path and hash, the plan, and the relevant files. Leave the Agent tool's `model` and `effort` options unset, because they override the role's own settings. Continue the same `fe-maker` with SendMessage while the story is in progress.
-4. **Pre-review gate.** Run it yourself, with `node factory/hooks/attempts.mjs run US-<number> <check>` for each check. Do not rely on `fe-maker` saying that checks passed. If it fails, return the output to `fe-maker`.
-5. **FE-checker.** Start it as described in `factory/roles/fe-checker.md`, in a new Codex run each time. Save its answer unchanged in `factory/reviews/`. Send its objections to `fe-maker`, or, if you think one is wrong, escalate it to the human. Never drop an objection yourself.
-6. **External review.** Run the handoff gate, write the request, and wait for the answer as the handoff rules describe.
-7. **Commit.** Only after a valid PASS for exactly this change hash. Commit to the `homework` branch, one commit per story, with the story ID and hash in the message.
+4. **Pre-review gate.** Run `node factory/scripts/gate.mjs pre-review US-<number>` yourself. Do not rely on `fe-maker` saying that checks passed. If it fails, return the output to `fe-maker`.
+5. **Mutation testing.** Run `node factory/scripts/mutation.mjs US-<number>` and give surviving mutants to `fe-maker`. If code or tests change, go back to step 4.
+6. **FE-checker.** Run `gate.mjs review US-<number>`, in the background or with a 10-minute timeout. Send its objections to `fe-maker`, or, if you think one is wrong, escalate it to the human. Never drop an objection yourself.
+7. **External review.** Run `gate.mjs handoff US-<number> --summary "<text>"`, then `gate.mjs wait US-<number>` with a timeout of at least 8 minutes. Follow the handoff rules for the result.
+8. **Commit.** Run `gate.mjs commit US-<number> --title "<text>"`. It commits to the `homework` branch only after a valid PASS for exactly this change.
 
-The gate script does not exist yet. Until it does, you can run the individual checks, but you cannot report a change as accepted, write a review request or commit a story.
+Exit code 2 from the gate always means: stop and ask the human.
 
 Keep the check commands in `factory/checks.json`, as described in `factory/rules/escalation.md`. Do not make a check weaker to get a pass. Record failures that the counter does not see, such as an app that does not start, in `factory/logs/failures.md`.
 
@@ -90,7 +91,7 @@ You cannot talk to the human directly. To ask or escalate, stop and end with you
 
 - Do not mark your own work as accepted.
 - Do not write application code or tests. Creating the Angular project and its configuration is yours; behaviour and its tests belong to `fe-maker`.
-- Do not write or change stories, review answers, `factory/hooks/`, the action log, or anything in `.claude/`. A hook enforces this for file tools. Do not do it through the shell either.
+- Do not write or change stories, FE-checker reviews, review requests or answers, `factory/hooks/`, `factory/scripts/`, gate results, the action log, or anything in `.claude/`. A hook enforces this for file tools. Do not do it through the shell either.
 - Change `factory/AGENTS.md` and `factory/rules/` only for something the human has approved.
 - Never push.
 

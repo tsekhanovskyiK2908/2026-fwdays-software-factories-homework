@@ -1,5 +1,5 @@
-// PreToolUse hook for Bash and PowerShell: blocks pushing, package installation, checks run
-// outside attempts.mjs, and resetting the attempt count.
+// PreToolUse hook for Bash and PowerShell: blocks pushing, package installation, and going around
+// the attempt counter or the gate.
 // Exit 0 = no objection, exit 2 = blocked. Any error blocks.
 // It catches ordinary mistakes. It is not a sandbox: a command can hide what it runs.
 import { block, readInput } from './shared.mjs';
@@ -61,7 +61,7 @@ const isCheck = (name, args) => {
   return ['vitest', 'eslint', 'tsc', 'ngc'].includes(name) || (name === 'ng' && ['test', 't', 'lint', 'build', 'b'].includes(sub));
 };
 
-function check(words) {
+function check(words, role) {
   let i = 0;
   while (i < words.length && (/^\w+=/.test(words[i]) || WRAPPERS.includes(words[i]))) i++;
   if (i >= words.length) return null;
@@ -71,27 +71,34 @@ function check(words) {
   if (name === 'git') {
     let a = 0;
     while (args[a]?.startsWith('-')) a += GIT_VALUE_OPTIONS.includes(args[a]) ? 2 : 1;
-    return args[a]?.toLowerCase() === 'push' ? 'agents never push. The human reviews and pushes.' : null;
+    const sub = args[a]?.toLowerCase();
+    if (sub === 'push') return 'agents never push. The human reviews and pushes.';
+    if (sub === 'commit') return 'commit with "node factory/scripts/gate.mjs commit US-<number> --title <text>", which checks for a valid PASS first.';
+    return null;
   }
 
   if (isCheck(name, args)) return RUN_CHECKS;
+  if (name === 'codex') return 'start FE-checker with "node factory/scripts/gate.mjs review US-<number>".';
   if (name === 'node') {
+    const gate = args.findIndex((x) => program(x) === 'gate.mjs');
+    if (gate >= 0 && ['review', 'handoff', 'wait', 'commit'].includes(args[gate + 1]) && role !== 'architect-agent') return 'only the Architect-agent runs this step.';
     const script = args.findIndex((x) => program(x) === 'attempts.mjs');
     if (script >= 0 && args[script + 1] === 'reset') return 'only the human can allow more attempts. The main chat records the reset.';
   }
 
   const install = 'installing packages needs the human\'s approval. Report the package, version, reason, and whether it is a runtime or development dependency. The main chat asks the human and runs the approved command.';
-  // "--no" makes npx and npm exec fail instead of downloading.
-  // npx reads its own options only before the tool's name.
-  const end = args.findIndex((x) => x === '--' || (RUNNERS.includes(name) && !x.startsWith('-')));
-  const noDownload = (end < 0 ? args : args.slice(0, end)).some((x) => ['--no', '--no-install', '--yes=false'].includes(x));
-  if (RUNNERS.includes(name)) {
-    if (noDownload) return end >= 0 && isCheck(program(args[end]), args.slice(end + 1)) ? RUN_CHECKS : null;
-    return `${install} To run a tool that is already installed, use "npx --no <tool>".`;
-  }
+  // "--no" makes npx and npm exec fail instead of downloading. It is only certain before "--":
+  // otherwise npm also reads the tool's options, and a later "--yes" would undo it.
+  const end = args.indexOf('--');
+  const tool = args[end + 1];
+  const options = args.slice(0, Math.max(end, 0));
+  const noDownload = Boolean(tool) && options.some((x) => ['--no', '--no-install'].includes(x)) && !options.some((x) => /^(-y|--yes)/.test(x));
+  const installed = () => (isCheck(program(tool), args.slice(end + 2)) ? RUN_CHECKS : null);
+  if (RUNNERS.includes(name))
+    return noDownload && options.every((x) => x.startsWith('-')) ? installed() : `${install} To run a tool that is already installed, use "npx --no -- <tool>".`;
   if (Object.hasOwn(INSTALL, name)) {
     const sub = args.find((x, n) => !x.startsWith('-') && !PACKAGE_VALUE_OPTIONS.includes(args[n - 1])) ?? '';
-    if (['exec', 'x'].includes(sub) && noDownload) return end >= 0 && isCheck(program(args[end + 1] ?? ''), args.slice(end + 2)) ? RUN_CHECKS : null;
+    if (['exec', 'x'].includes(sub) && noDownload) return installed();
     const script = ['run', 'run-script'].includes(sub) ? args[args.indexOf(sub) + 1] ?? '' : sub;
     if (name !== 'ng' && (['test', 't', 'tst'].includes(sub) || (script !== sub && /test|lint|build|type/i.test(script)))) return RUN_CHECKS;
     if (name === 'yarn' && sub === '' && args.length) return null;
@@ -106,7 +113,7 @@ try {
   const command = input.tool_input?.command;
   if (typeof command !== 'string') block('command-guard', input, 'the call has no command.');
   for (const words of split(command)) {
-    const reason = check(words);
+    const reason = check(words, input.agent_type);
     if (reason) block('command-guard', input, reason);
   }
 } catch (error) {

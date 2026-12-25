@@ -13,7 +13,7 @@ The roles existed only as a table. Each needs a definition that sets its model a
 - The Claude roles are subagents in `.claude/agents/`, with exact model IDs. FE-checker runs in Codex, so its settings, start command and instructions are in `roles/fe-checker.md`.
 - Subagents cannot ask the human directly. The main chat starts the PO-agent and the Architect-agent and passes questions and answers on, word for word. It is not a role and makes no decisions for them.
 - An agent's tool list can only allow or remove a whole tool. `hooks/role-path-guard.mjs` therefore limits the folders in which each role can change files.
-- The PO-agent records the human's approval of a story hash in `decisions/`. Story versions are saved in `stories/versions/`.
+- The PO-agent records the human's approval of a story hash in `decisions/` (since [decision 0007](0007-gate-script.md): in `stories/approvals.md`). Story versions are saved in `stories/versions/`.
 - FE-checker's answer starts with `OBJECTIONS: <number>`, so that the gate script can read it.
 
 ## Consequences

@@ -12,29 +12,17 @@ FE-checker runs in Codex, not Claude Code, so this file replaces an agent defini
 
 ## Starting a review
 
-Start only after the pre-review gate is green. Use a new run for every review; do not resume an earlier one. Run it in Bash from `homework/`, in the background or with a long timeout:
+The Architect-agent runs this from `homework/`, in the background or with a 10-minute timeout:
 
 ```bash
-codex exec -m gpt-6.3-astra -c model_reasoning_effort=high --sandbox read-only \
-  -c approval_policy=never \
-  -o "factory/reviews/US-001_fe-checker_1_3f9a1c2b7d4e.md" - <<'PROMPT'
-You are FE-checker. Read factory/roles/fe-checker.md and follow "Instructions for FE-checker".
-
-Story: factory/stories/US-001.md, SHA-256 <full story hash>
-Base commit: <full commit SHA>
-Change hash: <full change hash>
-Changed files: <every added, modified and deleted file>
-TDD evidence: factory/logs/tdd.md
-Gate results: <command, exit code and test counts for each check>
-Mutation results: factory/logs/mutation.md, or "not available"
-PROMPT
+node factory/scripts/gate.mjs review US-001
 ```
 
-- The review file is named `US-<number>_fe-checker_<review number>_<change hash, first 12 characters>.md`.
-- Give facts only. Do not include FE-maker's reasoning, its report, or your own opinion of the change.
-- If Codex reports that the model is not available, stop and tell the human. Do not use another model.
-- If the run fails or its first line is not in the format below, there is no review. Log the failure and run it again; do not repair the answer.
-- Do not edit the review file. Record responses to its findings in a separate file in `factory/reviews/`.
+The script holds the settings above. It starts only if the pre-review gate passed for exactly this change, uses a new Codex run each time, and gives FE-checker facts only: the story, the hashes, the changed files, the TDD log, the gate results and the mutation results.
+
+- The review is saved as `reviews/fe-checker/US-<number>_<review number>_<change hash, first 12 characters>.md`. No role can change it. Record responses to its findings in a separate file in `reviews/`.
+- Exit code 0 means no objections, 1 means objections or no usable review, and 2 means that the model is not available: stop and tell the human. Do not use another model.
+- If there is no usable review, log the failure and run it again. The script never repairs an answer.
 
 ## Instructions for FE-checker
 

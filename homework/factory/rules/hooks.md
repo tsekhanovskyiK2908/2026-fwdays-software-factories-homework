@@ -5,7 +5,7 @@ Hooks are small Node scripts in `factory/hooks/` that Claude Code runs around ea
 | Script | Event | Tools | Does |
 | --- | --- | --- | --- |
 | `role-path-guard.mjs <role>` | PreToolUse | Write, Edit, NotebookEdit | Blocks a change outside the role's folders |
-| `command-guard.mjs` | PreToolUse | Bash, PowerShell | Blocks `git push`, package installation, checks that bypass the attempt counter, and resetting the count |
+| `command-guard.mjs` | PreToolUse | Bash, PowerShell | Blocks `git push`, package installation, checks that bypass the attempt counter, resetting the count, `git commit` and `codex` outside the gate script, and the last gate steps for every role but the Architect-agent |
 | `attempt-limit.mjs` | PreToolUse | Write, Edit, NotebookEdit, Bash, PowerShell, Agent | Stops the Architect-agent and FE-maker after 5 failed attempts; see [escalation.md](escalation.md) |
 | `action-log.mjs` | PreToolUse, PostToolUse, PostToolUseFailure | All | Adds a line to the action log |
 
@@ -62,5 +62,5 @@ Agents cannot change Claude's settings files. To log the main chat too, the huma
 Add a case to a test file in `factory/hooks/` first, then run from `homework/`:
 
 ```bash
-node --test "factory/hooks/*.test.mjs"
+node --test "factory/**/*.test.mjs"
 ```

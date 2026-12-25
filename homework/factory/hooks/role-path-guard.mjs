@@ -14,7 +14,10 @@ const RULES = {
   },
   'architect-agent': {
     allow: ['factory/', 'alerts-statistic/', 'openspec/'],
-    deny: ['factory/stories/', 'factory/handoff/answers/', 'factory/hooks/', 'factory/logs/actions/', 'factory/logs/attempts/'],
+    deny: [
+      'factory/stories/', 'factory/handoff/', 'factory/hooks/', 'factory/scripts/', 'factory/gates/',
+      'factory/reviews/fe-checker/', 'factory/logs/actions/', 'factory/logs/attempts/',
+    ],
   },
   'fe-maker': {
     allow: ['alerts-statistic/', 'factory/logs/'],

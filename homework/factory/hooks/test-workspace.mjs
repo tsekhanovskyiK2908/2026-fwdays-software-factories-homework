@@ -9,7 +9,9 @@ import { fileURLToPath } from 'node:url';
 export const WORKSPACE = realpathSync.native(mkdtempSync(join(tmpdir(), 'factory-hooks-')));
 export const FACTORY = join(WORKSPACE, 'factory');
 const HOOKS = join(FACTORY, 'hooks');
-cpSync(dirname(fileURLToPath(import.meta.url)), HOOKS, { recursive: true });
+const SOURCE = dirname(fileURLToPath(import.meta.url));
+cpSync(SOURCE, HOOKS, { recursive: true });
+cpSync(join(SOURCE, '..', 'scripts'), join(FACTORY, 'scripts'), { recursive: true });
 
 export const run = (script, args, input = '') =>
   spawnSync(process.execPath, [join(HOOKS, script), ...args], {

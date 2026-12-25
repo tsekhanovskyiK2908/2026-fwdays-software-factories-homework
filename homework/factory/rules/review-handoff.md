@@ -2,11 +2,13 @@
 
 After FE-checker has no objections and the build succeeds, the change goes to an external reviewer through files. The factory writes a request, and the reviewer writes an answer. Who or what the reviewer is, and how it runs, is out of scope for the factory. No factory agent writes or edits an answer.
 
+`factory/scripts/gate.mjs` carries out these rules: `handoff` writes the request, `wait` waits for the answer and checks it, and `commit` commits after a PASS. This file is the reference for the reviewer and for changes to the script.
+
 ## Folders and names
 
 | Folder (in `factory/`) | Written by | Contents |
 | --- | --- | --- |
-| `handoff/requests/` | Architect-agent | Changes pending review |
+| `handoff/requests/` | Gate script, run by the Architect-agent | Changes pending review |
 | `handoff/answers/` | External reviewer | PASS or FAIL for each request |
 
 A request and its answer have the same file name:
@@ -21,7 +23,7 @@ Write each file under a temporary name ending in `.tmp`, then rename it, so that
 
 The change hash identifies the exact code under review:
 
-1. List every file added, modified or deleted under `alerts-statistic/` since the base commit, leaving out files ignored by git.
+1. List every file added, modified or deleted under `alerts-statistic/` since the base commit, leaving out files ignored by git. The base commit is the current commit of the `homework` branch.
 2. Write one line per file as `<sha256 of the file> <path>`, using `deleted` in place of the hash for a deleted file. Paths are relative to `homework/` and use `/`.
 3. Sort the lines by path in byte order, end each with a line feed, and take the SHA-256 of the resulting UTF-8 text.
 
@@ -53,7 +55,7 @@ The change hash identifies the exact code under review:
     { "name": "build", "command": "<command>", "exitCode": 0 }
   ],
   "evidence": {
-    "feCheckerReview": "factory/reviews/<file>",
+    "feCheckerReview": "factory/reviews/fe-checker/<file>",
     "tddLog": "factory/logs/tdd.md",
     "screenshots": []
   },
@@ -64,6 +66,7 @@ The change hash identifies the exact code under review:
 - File `status` is `added`, `modified` or `deleted`. A deleted file has `null` as its `sha256`.
 - `summary` says what changed. It does not argue that the change is correct.
 - From round 2, `previousRequest` holds the ID of the previous request.
+- If the human lets the factory send a new request although the previous one got no answer, `resend` holds the human's words.
 
 ## Answer
 

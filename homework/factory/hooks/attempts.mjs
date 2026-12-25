@@ -8,7 +8,7 @@ import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { FACTORY, LIMIT, load, openReviewFails, reached, save } from './attempts-state.mjs';
-import { WORKSPACE, redact } from './shared.mjs';
+import { WORKSPACE, print, redact } from './shared.mjs';
 
 const CHECKS = ['eslint', 'typecheck', 'unit-tests', 'build'];
 const APP = join(WORKSPACE, 'alerts-statistic');
@@ -21,8 +21,10 @@ function stop(message) {
 }
 
 const plain = (text) => String(text).replace(/\u001b\[[0-9;]*m/g, '');
+// The log is public, so it leaves out where the workspace is on this computer.
+const local = (text) => text.replaceAll(`${WORKSPACE}\\`, '').replaceAll(`${WORKSPACE.replaceAll('\\', '/')}/`, '');
 const cell = (text, max = 300) => {
-  const line = redact(plain(text)).replace(/\s+/g, ' ').trim();
+  const line = redact(local(plain(text))).replace(/\s+/g, ' ').trim();
   return (line.length > max ? `${line.slice(0, max)}…` : line).replaceAll('\\', '\\\\').replaceAll('|', '\\|') || '-';
 };
 
@@ -67,7 +69,7 @@ function run([story, check, ...rest]) {
   const command = [settings.command, ...extra.map((x) => (/^[\w./:=@,-]+$/.test(x) ? x : `"${x}"`))].join(' ');
   const result = spawnSync(command, { cwd: APP, shell: true, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const output = `${result.stdout ?? ''}${result.stderr ?? ''}`;
-  process.stdout.write(output);
+  print(output);
   const passed = result.status === 0;
 
   const summary = [];
@@ -110,12 +112,12 @@ function run([story, check, ...rest]) {
   else if (!results && !passed && (result.error || ENVIRONMENT.test(output))) {
     log([story, storyHash, whole, 'not counted (environment)', command, result.error?.message ?? output.match(new RegExp(`.*(?:${ENVIRONMENT.source}).*`, 'i'))?.[0] ?? '']);
     summary.push('environment failure, not counted');
-  } else fail(whole, passed ? 'the command passed but wrote no test report' : plain(output).trim().slice(-300) || `exit code ${result.status}`);
+  } else fail(whole, passed ? 'the command passed but wrote no test report' : local(plain(output)).trim().slice(-300) || `exit code ${result.status}`);
 
   save(state);
   const now = reached(state);
-  process.stdout.write(`\n[attempts] ${whole}: ${passed ? 'passed' : `exit code ${result.status}`}\n${summary.map((s) => `[attempts] ${s}\n`).join('')}`);
-  if (now.length) process.stdout.write(`[attempts] LIMIT REACHED: ${now.map((t) => t.task).join('; ')}. Stop and report to the human.\n`);
+  print(`\n[attempts] ${whole}: ${passed ? 'passed' : `exit code ${result.status}`}\n${summary.map((s) => `[attempts] ${s}\n`).join('')}`);
+  if (now.length) print(`[attempts] LIMIT REACHED: ${now.map((t) => t.task).join('; ')}. Stop and report to the human.\n`);
   process.exit(passed ? (summary.some((s) => s.startsWith('failed')) ? 1 : 0) : result.status || 1);
 }
 
@@ -123,7 +125,7 @@ function status() {
   const state = load();
   const lines = Object.entries(state.counts).filter(([, n]) => n > 0).map(([task, n]) => `${n} of ${LIMIT}: ${task}`);
   for (const [story, ids] of Object.entries(openReviewFails(state))) lines.push(`${ids.length} of ${LIMIT}: ${story} external review`);
-  process.stdout.write(`${lines.join('\n') || 'No failed attempts are being counted.'}\n`);
+  print(`${lines.join('\n') || 'No failed attempts are being counted.'}\n`);
 }
 
 function reset(args) {
@@ -140,7 +142,7 @@ function reset(args) {
     log([/^US-\d+/.exec(task)?.[0] ?? '-', '-', task, 'reset by the human', '-', answer]);
   }
   save(state);
-  process.stdout.write(`Reset: ${tasks.map((t) => t.task).join('; ')}\n`);
+  print(`Reset: ${tasks.map((t) => t.task).join('; ')}\n`);
 }
 
 const [action, ...args] = process.argv.slice(2);

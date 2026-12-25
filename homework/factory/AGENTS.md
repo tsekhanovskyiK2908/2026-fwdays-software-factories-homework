@@ -28,6 +28,7 @@ The workspace is `homework/`. Do not read or modify anything outside it, includi
 | `factory/` | Factory rules (`AGENTS.md`, `rules/`), FE-checker's definition (`roles/`), hooks, stories, decisions, reviews, handoff files, logs |
 | `.claude/` | Claude settings and the Claude role definitions (`agents/`) |
 | `alerts-statistic/` | The Angular application |
+| `openspec/` | OpenSpec changes and specs |
 
 `homework/.claude/settings.json` enforces part of this for Claude:
 
@@ -45,7 +46,9 @@ Paths below are relative to `factory/` unless they start with `alerts-statistic/
 - Angular 22, Angular Material, TypeScript, SCSS
 - ESLint for static analysis, Vitest for tests
 - Stryker Mutator for mutation testing (`@stryker-mutator/core` with `@stryker-mutator/vitest-runner`)
-- OpenSpec for spec-driven development (npm package `@fission-ai/openspec`; the package named `openspec` is a different one)
+- OpenSpec for spec-driven development (npm package `@fission-ai/openspec`; the package named `openspec` is a different one). Changes and specs are in `homework/openspec/`. Run it with `node factory/scripts/openspec.mjs`, which turns its usage data off
+
+Run Angular commands from `alerts-statistic/`, as `npx --no -- ng <command>`. Elsewhere, an older Angular CLI installed on the computer can run instead.
 
 Desktop web only. There is no mobile app.
 
@@ -55,7 +58,7 @@ Ask the human before every npm installation, and wait for a yes. This covers `np
 
 State the package and version, why it is needed, and whether it is a runtime or development dependency. An approval covers only the packages named in the request.
 
-A hook stops the Claude roles from installing packages. They report the request, the main chat asks the human, and after a yes the main chat runs exactly the approved command. To run a tool that is already installed, use an npm script or `npx --no <tool>`.
+A hook stops the Claude roles from installing packages. They report the request, the main chat asks the human, and after a yes the main chat runs exactly the approved command. To run a tool that is already installed, use an npm script or `npx --no -- <tool>`.
 
 ## Data sources
 
@@ -67,7 +70,7 @@ Tests use saved fixtures and never call a live API.
 
 ## Roles
 
-The human runs the factory from Claude Desktop with `homework/` as the workspace. Claude Code hosts the Claude roles as subagents. The Architect-agent starts FE-checker with `codex exec`, in a fresh context for each review. The external reviewer communicates with the factory only through files. Who or what it is, and how it runs, is out of scope for the factory.
+The human runs the factory from Claude Desktop with `homework/` as the workspace. Claude Code hosts the Claude roles as subagents. The Architect-agent starts FE-checker through the gate script, in a fresh context for each review. The external reviewer communicates with the factory only through files. Who or what it is, and how it runs, is out of scope for the factory.
 
 | Role | Model / effort | Does | Must not |
 | --- | --- | --- | --- |
@@ -127,31 +130,44 @@ An expected red run is not a failed attempt. It does not go in `logs/failures.md
 
 Stryker makes small changes (mutants) to the code and checks whether the unit tests notice. A mutant that survives points to behaviour the tests may not check.
 
-- Run it on the files changed for the story, once the pre-review gate is green and before FE-checker starts. If FE-maker then changes tests or code, run the pre-review gate again.
+- Run `node factory/scripts/mutation.mjs US-<number>` once the pre-review gate is green and before FE-checker starts. It mutates the files changed for the story and records the result in `logs/mutation.md`. If FE-maker then changes tests or code, run the pre-review gate again.
 - **It is not a gate.** A low score, a surviving mutant or a failed Stryker run does not block a change or count as a failed attempt. Keep Stryker's `thresholds.break` at `null`.
-- Give the result to FE-checker as extra evidence of test quality. For each surviving mutant, FE-maker either adds a test or notes why none is needed.
-- Record each run in `logs/mutation.md`. If Stryker could not run, record that instead of a score. The handoff gate does not require this record.
+- FE-checker gets the result as extra evidence of test quality. For each surviving mutant, FE-maker either adds a test or notes in `logs/mutation.md` why none is needed.
+- If Stryker could not run, the record says so instead of giving a score. The handoff gate does not require this record.
 
-**Not set up yet.** Stryker has no documented support for Angular's own Vitest runner (`ng test`). The Architect-agent chooses the setup when the Angular project is created. See [decision 0002](decisions/0002-stryker-mutation-testing.md).
+Stryker does not support Angular's Vitest setup directly, so it uses a workaround that can break with an Angular update. See [decision 0008](decisions/0008-angular-project-and-stryker.md).
 
 ## User stories
 
 Stories live in `stories/US-<number>.md`. Each has an ID, the story, requirements, and acceptance criteria that can be verified by a test or an exact observation.
 
-Version stories by the SHA-256 of their text. On any change, save the new text as `stories/versions/US-<number>_<hash, first 12 characters>.md`. Never overwrite or delete an old version. The human approves a full hash, and the PO-agent records that approval in `decisions/`.
+Version stories by the SHA-256 of their text. On any change, save the new text as `stories/versions/US-<number>_<hash, first 12 characters>.md`. Never overwrite or delete an old version. The human approves a full hash. The PO-agent records it as a row in `stories/approvals.md`: `| <date> | US-<number> | <full hash> | <the human's words> |`. The last row for a story counts.
 
 ## Gates
 
-A deterministic script decides both gates from exit codes and files, cheapest checks first.
+`node factory/scripts/gate.mjs`, run from `homework/`, decides both gates from exit codes and files, cheapest checks first. The Architect-agent runs the steps in this order:
 
-| Gate | Must pass before | Checks |
-| --- | --- | --- |
-| Pre-review | FE-checker starts | Static checks (ESLint, TypeScript type check), then all unit tests green |
-| Handoff | The review request is written | FE-checker has no open objections, the code has not changed since its review, the build succeeds, the story hash matches the approved one, and the required records exist |
+| Step | Does |
+| --- | --- |
+| `pre-review US-001` | Runs ESLint, the type check and all unit tests. All must pass, and at least one test must run |
+| `review US-001` | Starts FE-checker, only if the pre-review gate passed for exactly this change |
+| `handoff US-001 --summary "<text>"` | Checks everything below, runs the build, and writes the review request |
+| `wait US-001` | Waits up to 450 seconds for the answer and checks it |
+| `commit US-001 --title "<text>"` | Commits, only with a valid PASS for exactly this change |
 
-An agent saying "done" does not change a story's status. A missing record or a check that did not run counts as a failure.
+`hash` shows the changed files and the change hash; any role may use it. Exit code 0 means passed, 1 not passed, and 2 stop and ask the human.
 
-**The script does not exist yet.** Until it does, no change can be reported as accepted.
+The handoff gate passes only if:
+
+- the human approved exactly this version of the story
+- the pre-review gate passed, and the last FE-checker review has no objections, both for exactly this change
+- every acceptance criterion is named in a test and in `logs/tdd.md`
+- `logs/traceability.md` mentions the change hash (first 12 characters)
+- a change to the UI has a screenshot of exactly this change
+- no changed file has Windows line endings, because git would change them and with them the hash
+- the build succeeds
+
+An agent saying "done" does not change a story's status. A missing record or a check that did not run counts as a failure. The roles cannot change the script, its results in `gates/`, the requests or the FE-checker reviews.
 
 ## Hooks
 
@@ -164,7 +180,7 @@ If a hook blocks a call, report it. Do not look for another way to do the same t
 
 ## Verification
 
-- Verify UI changes with screenshots in addition to tests. Save them with the review.
+- Verify UI changes with screenshots in addition to tests. Start the app with `npx --no -- ng serve` in `alerts-statistic/`, then run `node factory/scripts/screenshot.mjs US-<number> <name> http://localhost:4200/<path>`. It saves the image in `reviews/screenshots/`. Look at the image, and take a new one when the code changes.
 - An environment failure is not evidence that a check caught a defect. Record the two separately.
 
 ## Records
@@ -175,6 +191,8 @@ If a hook blocks a call, report it. Do not look for another way to do the same t
 | Every failed run or test, except expected red runs | `logs/failures.md` | Date, story and hash, command, error, attempt number. The attempt counter writes failed checks; the Architect-agent adds other failures |
 | Every review | `reviews/` | Date, scope, reviewer, model/effort, findings, resolution, change hash |
 | Every review request and answer | `handoff/requests/`, `handoff/answers/` | See [rules/review-handoff.md](rules/review-handoff.md) |
+| Every gate run | `gates/` | Written by the gate script |
+| Every story approval | `stories/approvals.md` | Date, story, full hash, the human's words |
 | Every red run | `logs/tdd.md` | Criterion ID, test, test file hash, failure message |
 | Every mutation run | `logs/mutation.md` | Date, story and change hash, files, score, surviving mutants and what was done about them |
 | Every tool call by a Claude role | `logs/actions/` | Written by a hook, never by hand; see [rules/hooks.md](rules/hooks.md). Kept on this computer, not in git |
@@ -192,14 +210,7 @@ Also stop and ask the human when a review request gets no valid answer within 45
 
 ## Open items
 
-Harness, to build first:
-
-- Gate script, including writing the request and waiting for the answer
-- `checks.json` with the real check commands, once the Angular project exists
-- Stryker setup that works with Angular's Vitest runner
-- A way to save screenshots of UI changes
-- Line endings: git converts them on this machine (`core.autocrlf` is `true`), which can change file hashes after a checkout. Settle this before the gate script relies on hashes.
-
-After the harness:
+The harness is complete. Still to do:
 
 - Product requirements, including which statistical questions to answer
+- The contract of the alerts API, which the human provides

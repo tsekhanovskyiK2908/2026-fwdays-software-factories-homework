@@ -22,7 +22,7 @@ Checked on 2026-12-25 with Stryker 10.2.0, `@angular/build` 22.3.2 and Vitest 5.
 - A maintainer describes a temporary workaround there: build the tests with `ng test --dump-virtual-files --watch=false`, then point a hand-written Vitest config at the generated files.
 - Stryker's Vitest runner does not support Vitest's browser mode.
 
-None of this has been tried in this project.
+None of this had been tried at the time. [Decision 0008](0008-angular-project-and-stryker.md) records the setup that works.
 
 ## Consequences
 

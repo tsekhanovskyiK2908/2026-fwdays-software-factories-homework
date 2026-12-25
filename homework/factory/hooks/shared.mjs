@@ -1,10 +1,16 @@
 // Shared by the factory hooks: reading hook input and writing the action log.
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const WORKSPACE = realpathSync.native(resolve(dirname(fileURLToPath(import.meta.url)), '..', '..'));
 export const ROLES = ['po-agent', 'architect-agent', 'fe-maker'];
+
+// Writes at once. On Windows, process.stdout.write can lose text when the process exits right after it.
+export function print(text) {
+  const data = Buffer.from(text);
+  for (let done = 0; done < data.length; ) done += writeSync(1, data, done);
+}
 
 export const readInput = () => JSON.parse(readFileSync(0, 'utf8'));
 

@@ -32,21 +32,21 @@ node factory/hooks/attempts.mjs status
 
 Only `unit-tests` takes extra options. The counter prints the tool's own output, then its result in lines that start with `[attempts]`. It writes each failure to `logs/failures.md`; do not add those by hand.
 
-The commands are in `factory/checks.json`, which the Architect-agent writes when it creates the Angular project. They run in `alerts-statistic/`. For example:
+The commands are in `factory/checks.json`, which the Architect-agent maintains. They run in `alerts-statistic/`:
 
 ```json
 {
-  "eslint": { "command": "npx --no ng lint" },
-  "typecheck": { "command": "npx --no tsc --noEmit -p tsconfig.app.json" },
+  "eslint": { "command": "npx --no -- eslint . --max-warnings=0" },
+  "typecheck": { "command": "npx --no -- ngc -p tsconfig.app.json --noEmit && npx --no -- tsc -p tsconfig.spec.json --noEmit" },
   "unit-tests": {
-    "command": "npx --no ng test --watch=false --reporters=json --output-file=reports/unit-tests.json",
+    "command": "npx --no -- ng test --watch=false --reporters=default --reporters=json --output-file=reports/unit-tests.json",
     "report": "reports/unit-tests.json"
   },
-  "build": { "command": "npx --no ng build" }
+  "build": { "command": "npx --no -- ng build" }
 }
 ```
 
-`report` is the JSON report from Vitest, relative to `alerts-statistic/`. The example has not been tried yet. Git must ignore the report, or it would change the change hash.
+`report` is the JSON report from Vitest, relative to `alerts-statistic/`. Git must ignore the report, or it would change the change hash. Write `npx --no -- <tool>` with both dashes: without them, npx reads some of the tool's options as its own.
 
 ## When the limit is reached
 

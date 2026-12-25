@@ -27,11 +27,11 @@ Details are in [rules/escalation.md](../rules/escalation.md).
 ## Consequences
 
 - This changes the earlier rule that only the human can reset a count: a pass now does so too, below the limit.
-- The checks cannot run until the Architect-agent adds `checks.json` with the Angular project.
 - FE-checker and FE-maker can go back and forth over objections without a limit, because the human chose not to count them.
 
 ## Tested on 2026-12-25
 
 - All 23 hook tests pass. They use a stand-in for the real tools and hand-written reports in Vitest's JSON format.
 - Live, with a check that always fails: FE-maker's five runs were counted and recorded. After that, FE-maker and the Architect-agent could not run commands or change files, and the Architect-agent could not start FE-maker. Reading still worked. FE-maker was refused the reset.
-- **Not tested:** the counter with real Angular, ESLint and Vitest output, because the app does not exist yet; and a reset after a real answer from the human.
+- Later the same day, the counter was also tested with real Angular, ESLint and Vitest output; see [decision 0007](0007-gate-script.md).
+- **Not tested:** a reset after a real answer from the human.

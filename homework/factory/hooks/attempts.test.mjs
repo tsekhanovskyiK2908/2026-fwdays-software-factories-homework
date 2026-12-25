@@ -1,4 +1,4 @@
-// Run from homework/ with: node --test "factory/hooks/*.test.mjs"
+// Run from homework/ with: node --test "factory/**/*.test.mjs"
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -115,6 +115,13 @@ test('a test run without a fresh report is a failure', () => {
   const stale = check({ exit: 0 }, 'unit-tests');
   assert.equal(stale.status, 1);
   assert.match(stale.stdout, /attempt 1 of 5: US-001 unit-tests/);
+});
+
+test('the failure log leaves out where the workspace is', () => {
+  const file = join(WORKSPACE, 'alerts-statistic', 'a.ts');
+  check({ exit: 1, output: `${file} is wrong\n${file.replaceAll('\\', '/')} too` });
+  assert.ok(failures().includes('a.ts is wrong'));
+  assert.ok(!failures().replaceAll('\\\\', '/').includes(WORKSPACE.replaceAll('\\', '/')));
 });
 
 test('environment failures are recorded but not counted', () => {
