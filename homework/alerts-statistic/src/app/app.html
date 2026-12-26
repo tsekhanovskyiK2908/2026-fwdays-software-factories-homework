@@ -1,2 +1,13 @@
-<h1>Alerts Statistic</h1>
-<router-outlet />
+<mat-selection-list
+  aria-label="Questions"
+  [multiple]="false"
+  hideSingleSelectionIndicator
+  (selectionChange)="select($event)"
+>
+  @for (question of questions; track question) {
+    <mat-list-option [value]="question" [selected]="question === selected()">{{ question }}</mat-list-option>
+  }
+</mat-selection-list>
+<main>
+  <h1>{{ selected() }}</h1>
+</main>
